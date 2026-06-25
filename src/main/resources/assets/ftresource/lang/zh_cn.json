@@ -1,0 +1,54 @@
+{
+  "itemGroup.ftresource": "FTech 资源",
+
+  "config.jade.plugin_ftresource.vein": "显示矿脉信息",
+  "config.jade.plugin_ftresource.electric_drill_energy": "显示电力采矿机能量",
+
+  "block.ftresource.burner_miningdrill": "热能采矿机",
+  "block.ftresource.electric_miningdrill": "电力采矿机",
+  "block.ftresource.vein": "矿脉",
+
+  "description.ftresource.burner_miningdrill": "可自动采集矿脉的采矿机\n通过燃烧可燃物驱动\n采矿范围2*2*2",
+  "description.ftresource.electric_miningdrill": "电力驱动的高效采矿机\n可同时开采范围内的所有矿脉\n采矿范围5*5*2",
+  "stat.ftresource.electric.power": "⚡ 储能：%d FE\n⚡ 能耗：%d FE/t",
+  "stat.ftresource.cycle": "⏱ 采矿周期：%d t",
+
+  "container.ftresource.burner_miningdrill": "热能采矿机",
+  "container.ftresource.electric_miningdrill": "电力采矿机",
+
+  "gui.ftresource.status.working": "正常运转",
+  "gui.ftresource.status.output_full": "输出已满",
+  "gui.ftresource.miner.status.depleted": "已枯竭",
+  "gui.ftresource.status.no_energy": "能量不足",
+  "gui.ftresource.status.no_fuel": "燃料不足",
+  "gui.ftresource.energy_tooltip": "%s / %s FE",
+  "gui.ftresource.burner.no_fuel_tooltip": "请添加燃料",
+
+  "jade.ftresource.product": "产物：%s",
+  "jade.ftresource.remaining": "剩余：%s",
+  "jade.ftresource.energy": "能量：%s / %s FE",
+
+  "hud.ftresource.drill.ready": "✓ 可放置——空间充足且有可开采矿脉",
+  "hud.ftresource.drill.no_vein": "✗ 不可放置——范围内无可用矿脉",
+  "hud.ftresource.drill.no_space": "✗ 不可放置——空间不足，采矿机位置被阻挡",
+
+  "info.ftresource.burner_miningdrill.line1": "可自动采集矿脉的采矿机械。",
+  "info.ftresource.burner_miningdrill.line2": "通过燃烧煤炭等可燃物驱动。",
+  "info.ftresource.burner_miningdrill.line3": "采矿范围：机器下方 2×2×2 区域。",
+
+  "info.ftresource.electric_miningdrill.line1": "电力驱动的高效采矿机械。",
+  "info.ftresource.electric_miningdrill.line2": "可同时开采范围内存在的所有矿脉。",
+  "info.ftresource.electric_miningdrill.line3": "采矿范围：机器下方 5×5×2 区域。可通过顶部接口输入能量。",
+
+  "info.ftresource.vein.line1": "矿脉是生成在地表上的矿物富集区域。",
+  "info.ftresource.vein.line2": "可使用镐子手动开采，也可以放置采矿机自动采集。",
+  "info.ftresource.vein.line3": "每条矿脉的资源是有限的——枯竭后矿脉方块将会消失。",
+
+  "info.ftresource.vein_type.header": "矿脉生成信息",
+  "info.ftresource.vein_type.overworld": "主世界",
+  "info.ftresource.vein_type.nether": "下界",
+  "info.ftresource.vein_type.the_end": "末地",
+  "info.ftresource.vein_type.all": "所有",
+  "info.ftresource.vein_type.dimension": "生成维度：%s",
+  "info.ftresource.vein_type.biome": "生成群系：%s"
+}

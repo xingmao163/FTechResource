@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=west":  { "model": "ftresource:block/electric_miningdrill"},
+    "facing=north": { "model": "ftresource:block/electric_miningdrill", "y": 90 },
+    "facing=east":  { "model": "ftresource:block/electric_miningdrill", "y": 180 },
+    "facing=south": { "model": "ftresource:block/electric_miningdrill", "y": 270 }
+  }
+}

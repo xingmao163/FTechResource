@@ -1,0 +1,54 @@
+{
+  "itemGroup.ftresource": "FTech Resource",
+
+  "config.jade.plugin_ftresource.vein": "Show vein info",
+  "config.jade.plugin_ftresource.electric_drill_energy": "Show electric drill energy",
+
+  "block.ftresource.burner_miningdrill": "Burner Mining Drill",
+  "block.ftresource.electric_miningdrill": "Electric Mining Drill",
+  "block.ftresource.vein": "Ore Vein",
+
+  "description.ftresource.burner_miningdrill": "A mining machine capable of automatically collecting mineral veins\nPowered by burning fuel\nMining range: 2*2*2",
+  "description.ftresource.electric_miningdrill": "High-efficiency mining machine powered by electricity\nAll mineral veins within the exploitable range can be mined simultaneously\nMining range: 5*5*2",
+  "stat.ftresource.electric.power": "⚡ Storage: %d FE\n⚡ Consumption: %d FE/t",
+  "stat.ftresource.cycle": "⏱ Mining Cycle: %d t",
+
+  "container.ftresource.burner_miningdrill": "Burner Mining Drill",
+  "container.ftresource.electric_miningdrill": "Electric Mining Drill",
+
+  "gui.ftresource.status.working": "Running",
+  "gui.ftresource.status.output_full": "Output Full",
+  "gui.ftresource.miner.status.depleted": "Depleted",
+  "gui.ftresource.status.no_energy": "No Energy",
+  "gui.ftresource.status.no_fuel": "No Fuel",
+  "gui.ftresource.energy_tooltip": "%s / %s FE",
+  "gui.ftresource.burner.no_fuel_tooltip": "Please add fuel",
+
+  "jade.ftresource.product": "Product: %s",
+  "jade.ftresource.remaining": "Remaining: %s",
+  "jade.ftresource.energy": "Energy: %s / %s FE",
+
+  "hud.ftresource.drill.ready": "✓ Ready — space available and veins in range",
+  "hud.ftresource.drill.no_vein": "✗ Cannot place — no veins in range",
+  "hud.ftresource.drill.no_space": "✗ Cannot place — not enough space",
+
+  "info.ftresource.burner_miningdrill.line1": "A mining machine that automatically collects ore veins.",
+  "info.ftresource.burner_miningdrill.line2": "Powered by burning fuel (coal, charcoal, etc.).",
+  "info.ftresource.burner_miningdrill.line3": "Mining range: 2×2×2 blocks in front of the machine.",
+
+  "info.ftresource.electric_miningdrill.line1": "A high-efficiency mining machine powered by electricity.",
+  "info.ftresource.electric_miningdrill.line2": "All ore veins within the exploitable range can be mined simultaneously.",
+  "info.ftresource.electric_miningdrill.line3": "Mining range: 5×5×2 blocks below the machine. Connect energy through the top input port.",
+
+  "info.ftresource.vein.line1": "Ore veins are surface mineral deposits generated on the terrain surface.",
+  "info.ftresource.vein.line2": "Use a pickaxe to manually mine them, or place a mining drill for automatic collection.",
+  "info.ftresource.vein.line3": "Each ore vein has a limited amount of resources — once depleted, the vein disappears.",
+
+  "info.ftresource.vein_type.header": "Vein Generation Info",
+  "info.ftresource.vein_type.overworld": "Overworld",
+  "info.ftresource.vein_type.nether": "Nether",
+  "info.ftresource.vein_type.the_end": "The End",
+  "info.ftresource.vein_type.all": "All",
+  "info.ftresource.vein_type.dimension": "Dimension: %s",
+  "info.ftresource.vein_type.biome": "Biome: %s"
+}

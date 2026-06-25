@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "ftresource:vein",
+    "ftresource:burner_miningdrill",
+    "ftresource:electric_miningdrill"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "CBC",
+    "ARA"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "B": {
+      "item": "ftresource:burner_miningdrill"
+    },
+    "A": {
+      "item": "minecraft:iron_block"
+    }
+  },
+  "result": {
+    "id": "ftresource:electric_miningdrill",
+    "count": 1
+  }
+}

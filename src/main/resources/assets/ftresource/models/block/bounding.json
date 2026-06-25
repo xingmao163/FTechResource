@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "ambientocclusion": false,
+  "textures": {
+    "all": "ftresource:block/electric_miningdrill",
+    "particle": "ftresource:block/electric_miningdrill"
+  }
+}
+
