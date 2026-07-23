@@ -1,0 +1,60 @@
+name: Build Mod
+
+on:
+  push:
+    branches: [ main, dev, 1.21.1 ]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - 'docs/**'
+  pull_request:
+    branches: [ main, dev ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Setup Gradle Wrapper
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+          cache-write-only: ${{ github.ref == 'refs/heads/main' }}
+          gradle-home-cache-cleanup: true
+          dependency-graph: generate-and-submit
+
+      - name: Fix Gradle Wrapper permissions
+        run: chmod +x gradlew
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Build Mod
+        run: ./gradlew clean build --no-daemon --stacktrace -x test
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.repository.name }}-build-${{ github.sha }}
+          path: build/libs/*.jar
+          retention-days: 30
+          compression-level: 9
