@@ -10,7 +10,6 @@ import com.starmao.ftresource.block.BurnerDrillEntity;
 import com.starmao.ftresource.block.ElectricDrillEntity;
 import com.starmao.ftresource.client.FTechResourceClient;
 import com.starmao.ftresource.config.VeinTypeConfig;
-import com.starmao.ftresource.Vein;
 import com.starmao.ftresource.registry.FEntities;
 import com.starmao.ftresource.worldgen.GlobalVeinModifier;
 import com.starmao.ftresource.worldgen.OreSuppressor;

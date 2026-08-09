@@ -1,7 +1,6 @@
 package com.starmao.ftresource.block;
 
 import com.mojang.serialization.MapCodec;
-import com.starmao.ftresource.block.BoundingEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;

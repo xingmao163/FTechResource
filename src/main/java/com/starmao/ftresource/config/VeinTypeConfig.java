@@ -10,14 +10,65 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonSyntaxException;
+import com.google.gson.TypeAdapter;
 import com.google.gson.reflect.TypeToken;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import com.google.gson.stream.JsonWriter;
 import com.starmao.ftresource.FTechResource;
 import net.minecraft.util.RandomSource;
 import net.neoforged.fml.loading.FMLPaths;
 
+
 public final class VeinTypeConfig {
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    /**
+     * 兼容 "0x..." 十六进制字符串与十进制数字的 int 适配器。
+     * JSON 规范不允许 0x 前缀字面量，Gson lenient 模式会把模板中的
+     * 0xFF2A2A2A 读成字符串导致 Integer.parseInt 崩溃；此适配器两种形式都接受。
+     */
+    private static final TypeAdapter<Integer> INT_HEX_ADAPTER = new TypeAdapter<>() {
+        @Override
+        public void write(JsonWriter out, Integer value) throws IOException {
+            out.value(value);
+        }
+
+        @Override
+        public Integer read(JsonReader in) throws IOException {
+            JsonToken token = in.peek();
+            if (token == JsonToken.NULL) {
+                in.nextNull();
+                return null;
+            }
+            if (token == JsonToken.NUMBER) {
+                return in.nextInt();
+            }
+            if (token == JsonToken.STRING) {
+                String s = in.nextString().trim();
+                if (s.startsWith("0x") || s.startsWith("0X")) {
+                    // ARGB 可能超过 int 正上限，先按 long 解析再截断为 int
+                    try {
+                        return (int) Long.parseLong(s.substring(2), 16);
+                    } catch (NumberFormatException e) {
+                        throw new JsonSyntaxException("Invalid hex int: " + s, e);
+                    }
+                }
+                try {
+                    return Integer.parseInt(s);
+                } catch (NumberFormatException e) {
+                    throw new JsonSyntaxException("Invalid int: " + s, e);
+                }
+            }
+            throw new JsonSyntaxException("Expected int but was " + token);
+        }
+    };
+
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .registerTypeAdapter(int.class, INT_HEX_ADAPTER)
+            .registerTypeAdapter(Integer.class, INT_HEX_ADAPTER)
+            .create();
     private static final String CONFIG_FILE_NAME = "ftresource_vein_types.json";
     private static final Map<String, Integer> COLOR_CACHE = new ConcurrentHashMap<>();
     private static volatile boolean loaded = false;
@@ -145,6 +196,11 @@ public final class VeinTypeConfig {
                 return createDefaults();
             }
             return types;
+        } catch (JsonSyntaxException e) {
+            // 配置文件格式错误时回退默认值，绝不因配置问题崩溃游戏
+            FTechResource.LOGGER.error("Vein type config is malformed, using defaults. "
+                    + "Fix or delete {} to regenerate", configPath, e);
+            return createDefaults();
         } catch (IOException e) {
             FTechResource.LOGGER.error("Failed to load vein type config, using defaults", e);
             return createDefaults();
@@ -161,56 +217,36 @@ public final class VeinTypeConfig {
         }
     }
 
+    /**
+     * 生成纯 JSON 模板（JSON 规范不允许注释，字段说明见下）。
+     *
+     * 字段说明（每个矿脉对象包含以下字段）：
+     *   id             — 矿脉唯一标识符（仅用于内部引用，不可重复）
+     *   outputItem     — 矿脉产物（如 "minecraft:coal"）
+     *   weight         — 生成权重（越大越常见，相对值）
+     *   maxBlocks      — 该种类矿脉的总体最大储量
+     *   maxPerBlock    — 单个矿脉方块的最大储量（0=使用默认值64）
+     *   color          — 地表覆盖层颜色（ARGB 十六进制，支持 "0x..." 字符串或十进制数字）
+     *   noiseFreq      — 噪声频率（0.01~0.5，越小矿脉越大越平滑）
+     *   noiseGamma     — 噪声伽马值（0.5~3.0，控制矿脉形状的锐利度）
+     *   shapeThreshold — 形状阈值（0.0~1.0，越大矿脉越紧凑）
+     *   biomes         — 允许生成的群系列表（空=全部群系）
+     *   surfaces       — 允许生成的地表方块列表（#开头为标签）
+     *   dimensions     — 允许生成的维度列表（空=全部维度）
+     *   surfaceMode    — (可选) 表面模式："auto"=自动, "nether"=下界模式
+     *
+     * 修改后重启游戏或执行 /ftresource reload 即可生效。
+     */
     private static String generateConfigTemplate() {
         return """
 [
-  // =============================English=======================================
-  //  FTech Resource — Lode type configuration file
-  //  Restart the game or execute /ftresource reload after making the modification for it to take effect
-  //
-  //  Field description (each vein type object contains the following fields):
-  //    id             — Unique identifier for the vein type (only used for internal reference, not repeated)
-  //    outputItem     — Item dropped by the vein (e.g. "minecraft:coal")
-  //    weight         — Weight of the vein type, relative to other types
-  //    maxBlocks      — Maximum number of blocks in a single patch
-  //    maxPerBlock    — Maximum number of blocks dropped per block (0=use default 64)
-  //    color          — Surface color (ARGGB hex)
-  //    noiseFreq      — Noise frequency (0.01~0.5)
-  //    noiseGamma     — Noise gamma (0.5~3.0)
-  //    shapeThreshold — Shape threshold (0.0~1.0)
-  //    biomes         — List of biomes where the vein can generate (empty=all biomes)
-  //    surfaces       — List of surface blocks where the vein can generate (# starts a tag)
-  //    dimensions     — List of dimensions where the vein can generate (empty=all dimensions)
-  //    surfaceMode    — (Optional) Surface mode: "auto"=auto, "nether"=nether mode
-  // ========================================================================
-  //
-  // ==============================中文======================================
-  //  FTech Resource — 矿脉类型配置文件
-  //  修改后重启游戏或执行 /ftresource reload 即可生效
-  //
-  //  字段说明（每个矿脉对象包含以下字段）：
-  //    id             — 矿脉唯一标识符（仅用于内部引用，不可重复）
-  //    outputItem     — 矿脉产物（如 "minecraft:coal"）
-  //    weight         — 生成权重（越大越常见，相对值）
-  //    maxBlocks      — 该种类矿脉的总体最大储量
-  //    maxPerBlock    — 单个矿脉方块的最大储量（0=使用默认值64）
-  //    color          — 地表覆盖层颜色（ARGB 十六进制）
-  //    noiseFreq      — 噪声频率（0.01~0.5，越小矿脉越大越平滑）
-  //    noiseGamma     — 噪声伽马值（0.5~3.0，控制矿脉形状的锐利度）
-  //    shapeThreshold — 形状阈值（0.0~1.0，越大矿脉越紧凑）
-  //    biomes         — 允许生成的群系列表（空=全部群系）
-  //    surfaces       — 允许生成的地表方块列表（#开头为标签）
-  //    dimensions     — 允许生成的维度列表（空=全部维度）
-  //    surfaceMode    — (可选) 表面模式："auto"=自动, "nether"=下界模式
-  // ========================================================================
-
   {
     "id": "coal",
     "outputItem": "minecraft:coal",
     "weight": 100,
     "maxBlocks": 1500,
     "maxPerBlock": 0,
-    "color": 0xFF2A2A2A,
+    "color": "0xFF2A2A2A",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -224,7 +260,7 @@ public final class VeinTypeConfig {
     "weight": 80,
     "maxBlocks": 1000,
     "maxPerBlock": 0,
-    "color": 0xFFD8A978,
+    "color": "0xFFD8A978",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -238,7 +274,7 @@ public final class VeinTypeConfig {
     "weight": 60,
     "maxBlocks": 750,
     "maxPerBlock": 0,
-    "color": 0xFFE79A56,
+    "color": "0xFFE79A56",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -252,7 +288,7 @@ public final class VeinTypeConfig {
     "weight": 40,
     "maxBlocks": 500,
     "maxPerBlock": 0,
-    "color": 0xFFFFDF48,
+    "color": "0xFFFFDF48",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -266,7 +302,7 @@ public final class VeinTypeConfig {
     "weight": 20,
     "maxBlocks": 300,
     "maxPerBlock": 0,
-    "color": 0xFFCC0000,
+    "color": "0xFFCC0000",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -280,7 +316,7 @@ public final class VeinTypeConfig {
     "weight": 30,
     "maxBlocks": 300,
     "maxPerBlock": 0,
-    "color": 0xFF2E6BE6,
+    "color": "0xFF2E6BE6",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -294,7 +330,7 @@ public final class VeinTypeConfig {
     "weight": 5,
     "maxBlocks": 50,
     "maxPerBlock": 0,
-    "color": 0xFF5EED0C,
+    "color": "0xFF5EED0C",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -308,7 +344,7 @@ public final class VeinTypeConfig {
     "weight": 10,
     "maxBlocks": 100,
     "maxPerBlock": 0,
-    "color": 0xFF4AEDD9,
+    "color": "0xFF4AEDD9",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
@@ -322,7 +358,7 @@ public final class VeinTypeConfig {
     "weight": 100,
     "maxBlocks": 500,
     "maxPerBlock": 0,
-    "color": 0xFFE5DDD2,
+    "color": "0xFFE5DDD2",
     "noiseFreq": 0.08,
     "noiseGamma": 1.5,
     "shapeThreshold": 0.3,
