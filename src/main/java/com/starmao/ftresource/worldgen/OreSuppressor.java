@@ -18,15 +18,16 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import javax.annotation.Nullable;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class OreSuppressor {
 
-    private static final Map<ResourceKey<Level>, LongOpenHashSet> PROCESSED_CHUNKS = new HashMap<>();
+    /** ChunkEvent.Load 可能在区块状态流水线的 worker 线程上触发，必须使用并发容器 */
+    private static final Map<ResourceKey<Level>, LongOpenHashSet> PROCESSED_CHUNKS = new ConcurrentHashMap<>();
 
     @Nullable
     private static Set<Block> cachedDisabledBlocks = null;
@@ -42,7 +43,7 @@ public final class OreSuppressor {
         }
     }
 
-    private static Set<Block> getDisabledBlocks() {
+    private static synchronized Set<Block> getDisabledBlocks() {
         if (cachedDisabledBlocks != null) return cachedDisabledBlocks;
 
         List<? extends String> disabledIds = FConfig.DISABLED_ORES.get();
@@ -79,7 +80,11 @@ public final class OreSuppressor {
         ResourceKey<Level> dimension = serverLevel.dimension();
         ChunkPos chunkPos = chunk.getPos();
         LongOpenHashSet processed = PROCESSED_CHUNKS.computeIfAbsent(dimension, k -> new LongOpenHashSet());
-        if (!processed.add(chunkPos.toLong())) return;
+        boolean alreadyProcessed;
+        synchronized (processed) {
+            alreadyProcessed = !processed.add(chunkPos.toLong());
+        }
+        if (alreadyProcessed) return;
 
         Set<Block> disabledBlocks = getDisabledBlocks();
         if (disabledBlocks.isEmpty()) return;
@@ -90,9 +95,13 @@ public final class OreSuppressor {
         LevelChunkSection[] sections = chunk.getSections();
         int minSectionY = chunk.getMinSection();
 
+        boolean replaced = false;
+
         for (int sectionIdx = 0; sectionIdx < sections.length; sectionIdx++) {
             LevelChunkSection section = sections[sectionIdx];
             if (section == null || section.hasOnlyAir()) continue;
+            // palette 短路：调色板中不含目标方块时跳过整个 section 的 4096 次逐方块扫描
+            if (!section.getStates().maybeHas(state -> disabledBlocks.contains(state.getBlock()))) continue;
 
             int sectionBaseY = (minSectionY + sectionIdx) << 4;
 
@@ -106,11 +115,15 @@ public final class OreSuppressor {
                         Block replacement = isNether ? Blocks.NETHERRACK
                                 : (worldY < 0 ? Blocks.DEEPSLATE : Blocks.STONE);
                         section.setBlockState(localX, localY, localZ, replacement.defaultBlockState(), false);
+                        replaced = true;
                     }
                 }
             }
         }
 
-        chunk.setUnsaved(true);
+        // 只在确实替换了方块时标记脏区块，避免每次区块加载都触发无意义的重新保存
+        if (replaced) {
+            chunk.setUnsaved(true);
+        }
     }
 }

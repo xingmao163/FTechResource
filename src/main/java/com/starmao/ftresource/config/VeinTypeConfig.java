@@ -131,7 +131,7 @@ public final class VeinTypeConfig {
         return compiledTypes;
     }
 
-    public static void invalidateCache() {
+    public static synchronized void invalidateCache() {
         compiledTypes = null;
         ID_MAP.clear();
         typesByDimension.clear();
@@ -141,14 +141,18 @@ public final class VeinTypeConfig {
         loaded = false;
     }
 
+    /**
+     * 世界生成在并行 worker 线程上调用本方法，需双重检查锁防止并发重复编译，
+     * 避免 ID_MAP/compiledTypes 在加载期间被其他线程读到空值。
+     */
     static void ensureLoaded() {
         if (loaded && compiledTypes != null) return;
-
-        List<VeinDefinition> rawTypes = loadConfig();
-
-        compile(rawTypes);
-
-        loaded = true;
+        synchronized (VeinTypeConfig.class) {
+            if (loaded && compiledTypes != null) return;
+            List<VeinDefinition> rawTypes = loadConfig();
+            compile(rawTypes);
+            loaded = true;
+        }
     }
 
     private static void compile(List<VeinDefinition> rawTypes) {

@@ -8,7 +8,6 @@ import com.starmao.ftresource.config.BaseSurfaceConfig;
 import com.starmao.ftresource.config.CompiledVeinType;
 import com.starmao.ftresource.config.VeinTypeConfig;
 import com.starmao.ftresource.registry.FBlocks;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.tags.BlockTags;
@@ -29,13 +28,11 @@ import org.jetbrains.annotations.Nullable;
 
 public class VeinPatchFeature extends Feature<NoneFeatureConfiguration> {
 
-    private static final int NOISE_CACHE_SIZE = 64;
-    private static final Long2ObjectOpenHashMap<double[]> NOISE_CACHE = new Long2ObjectOpenHashMap<>();
-
     private static final int MAX_RADIUS = 24;
     private static final int MAX_POSITIONS = (2 * MAX_RADIUS + 1) * (2 * MAX_RADIUS + 1);
     private static final ThreadLocal<double[]> DIST_BUF = ThreadLocal.withInitial(() -> new double[MAX_POSITIONS]);
     private static final ThreadLocal<int[]> HEIGHT_BUF = ThreadLocal.withInitial(() -> new int[MAX_POSITIONS]);
+    private static final ThreadLocal<double[]> NOISE_BUF = ThreadLocal.withInitial(() -> new double[MAX_POSITIONS]);
     private static final int NO_SURFACE = Integer.MIN_VALUE;
 
     public VeinPatchFeature() {
@@ -104,18 +101,12 @@ public class VeinPatchFeature extends Feature<NoneFeatureConfiguration> {
         double[] distBuffer = DIST_BUF.get();
         int[] heightBuffer = HEIGHT_BUF.get();
 
-        long noiseKey = noiseSeed ^ Double.doubleToLongBits(freq);
-        double[] noiseBuffer = NOISE_CACHE.get(noiseKey);
-        if (noiseBuffer == null) {
-            noiseBuffer = new double[MAX_POSITIONS];
-            SimplexNoise noise = SimplexNoise.get();
-            noise.reseed(noiseSeed);
-            noise.fillNoise2D(noiseBuffer, centerX, centerZ, freq, radius);
-            if (NOISE_CACHE.size() >= NOISE_CACHE_SIZE) {
-                NOISE_CACHE.remove(NOISE_CACHE.keySet().iterator().next());
-            }
-            NOISE_CACHE.put(noiseKey, noiseBuffer);
-        }
+        // SimplexNoise.get() 为 ThreadLocal 实例，世界生成在并行 worker 线程上执行，
+        // 这里不能共享任何可跨线程的中间状态（噪声缓存 key 按区块唯一，缓存本就无命中）
+        double[] noiseBuffer = NOISE_BUF.get();
+        SimplexNoise noise = SimplexNoise.get();
+        noise.reseed(noiseSeed);
+        noise.fillNoise2D(noiseBuffer, centerX, centerZ, freq, radius);
 
         for (int dz = -radius, idx = 0; dz <= radius; dz++) {
             int distSqZ = dz * dz;
