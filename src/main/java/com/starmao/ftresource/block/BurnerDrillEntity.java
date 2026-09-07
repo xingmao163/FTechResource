@@ -2,16 +2,13 @@ package com.starmao.ftresource.block;
 
 import com.starmao.ftresource.FConfig;
 import com.starmao.ftresource.application.VeinService;
-import com.starmao.ftresource.config.VeinTypeConfig;
 import com.starmao.ftresource.menu.BurnerDrillMenu;
 import com.starmao.ftresource.registry.FEntities;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -136,18 +133,6 @@ public class BurnerDrillEntity extends BaseDrillEntity {
         if (isDepleted()) return 1;
         if (hasFullOutput()) return 3;
         if (fuelTime <= 0) return 2;
-        return 0;
-    }
-
-    @Override protected int getPreviewItemIdValue() {
-        if (targetCount == 0 || level == null) return 0;
-        BlockEntity be = level.getBlockEntity(BlockPos.of(targets[0]));
-        if (be instanceof VeinBlockEntity v) {
-            String oid = VeinTypeConfig.getOutputItemId(v.oreType());
-            Item it = BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(oid));
-            if (it != null && it != BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace("air")))
-                return Item.getId(it);
-        }
         return 0;
     }
 

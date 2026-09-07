@@ -171,7 +171,8 @@ public final class VeinTypeConfig {
         buildGroup("minecraft:the_end");
     }
 
-    private static int lowerBound(int[] prefix, int target) {
+    /** 按权重前缀和做二分选择，package-private 以便单测覆盖边界 */
+    static int lowerBound(int[] prefix, int target) {
         int lo = 0, hi = prefix.length - 1;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
@@ -190,10 +191,7 @@ public final class VeinTypeConfig {
         }
         try {
             String raw = new String(Files.readAllBytes(configPath));
-            String cleaned = raw.replaceAll("//[^\n]*", "")
-                                .replaceAll("/\\*[\\s\\S]*?\\*/", "");
-            List<VeinDefinition> types = GSON.fromJson(cleaned,
-                    new TypeToken<List<VeinDefinition>>() {}.getType());
+            List<VeinDefinition> types = parseVeinTypes(raw);
             if (types == null || types.isEmpty()) {
                 FTechResource.LOGGER.warn("Vein type config is empty or invalid, regenerating template...");
                 saveConfigTemplate(configPath);
@@ -209,6 +207,16 @@ public final class VeinTypeConfig {
             FTechResource.LOGGER.error("Failed to load vein type config, using defaults", e);
             return createDefaults();
         }
+    }
+
+    /**
+     * 解析矿脉类型配置 JSON：先剥离 // 与 块 注释（配置模板面向用户，非严格 JSON），再交给 Gson。
+     * package-private 以便单测覆盖 0x 十六进制适配器与注释剥离。
+     */
+    static List<VeinDefinition> parseVeinTypes(String rawJson) {
+        String cleaned = rawJson.replaceAll("//[^\n]*", "")
+                                .replaceAll("/\\*[\\s\\S]*?\\*/", "");
+        return GSON.fromJson(cleaned, new TypeToken<List<VeinDefinition>>() {}.getType());
     }
 
     private static void saveConfigTemplate(Path configPath) {

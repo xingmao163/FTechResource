@@ -27,6 +27,7 @@ sourceSets.main.resources {
 }
 
 repositories {
+    mavenCentral()
     maven { url = 'https://www.cursemaven.com' }
 }
 
@@ -108,6 +109,13 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+
+    // 支持 JUnit 单元测试：将游戏/NeoForge 类路径挂到 test source set（无需启动游戏，注册表不可用）
+    unitTest {
+        enable()
+        // testedMod 让 FML 把 test/ 类并入模组模块层，否则测试类对游戏类加载器不可见
+        testedMod = mods."${mod_id}"
+    }
 }
 
 // Sets up a dependency configuration called 'localRuntime'.
@@ -119,6 +127,10 @@ configurations {
 }
 
 dependencies {
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
     compileOnly("curse.maven:jade-324717:5655385")
 
     // JEI (Just Enough Items) - compile only, runtime provided by the user
@@ -189,14 +201,18 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
 
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}
+
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
 idea {
     module {
         downloadSources = true
         downloadJavadoc = true
     }
-}
-
-tasks.withType(JavaCompile) {
-    options.encoding = "UTF-8"
 }

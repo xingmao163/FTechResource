@@ -2,14 +2,11 @@ package com.starmao.ftresource.application;
 
 import com.starmao.ftresource.Vein;
 import com.starmao.ftresource.block.VeinBlockEntity;
-import com.starmao.ftresource.strategy.AutoMineStrategy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 public final class VeinService {
-
-    private static final AutoMineStrategy AUTO_STRATEGY = new AutoMineStrategy();
 
     private VeinService() {
     }
@@ -23,7 +20,7 @@ public final class VeinService {
         if (vein == null || vein.isDepleted()) {
             return false;
         }
-        AUTO_STRATEGY.mine(vein);
+        vein.mine();
         veinBe.setVein(vein);
         veinBe.setChanged();
         veinBe.sync();

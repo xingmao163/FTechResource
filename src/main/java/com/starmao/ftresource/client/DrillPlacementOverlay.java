@@ -81,7 +81,7 @@ public final class DrillPlacementOverlay {
                     .createCompositeState(false)
     );
 
-    /* ---- 放置预览结果缓存（每 tick 失效） ---- */
+    /* ---- 放置预览结果缓存（每 tick 失效；GUI 与世界渲染共用一份，渲染线程内串行访问） ---- */
     private static long lastCacheGameTime = -1;
     private static BaseDrillBlock cachedDrill = null;
     private static BlockPos cachedPlacePos = null;
@@ -90,37 +90,43 @@ public final class DrillPlacementOverlay {
     private static BlockPos[] cachedRangeBlocks = new BlockPos[0];
     private static List<ItemStack> cachedVeinProducts = List.of();
     private static boolean cachedHasSpace = false;
-
-    /* ---- Level 渲染缓存（与 GUI 缓存分开，避免相互覆盖） ---- */
-    private static long lastLevelCacheGameTime = -1;
-    private static BaseDrillBlock cachedLevelDrill = null;
-    private static BlockPos cachedLevelPlacePos = null;
-    private static Direction cachedLevelFacing = null;
-    private static List<BlockPos> cachedLevelVeinPositions = List.of();
-    private static BlockPos[] cachedLevelRangeBlocks = new BlockPos[0];
-    private static boolean cachedLevelHasSpace = false;
+    private static VoxelShape cachedOutlineShape = Shapes.empty();
 
     private static void invalidateCache() {
         lastCacheGameTime = -1;
-        lastLevelCacheGameTime = -1;
     }
 
-    /** GUI 缓存检测（显示产品图标用） */
-    private static boolean useCache(Minecraft mc, BaseDrillBlock drill, BlockPos placePos, Direction facing) {
-        long now = mc.level != null ? mc.level.getGameTime() : -1;
-        if (now == lastCacheGameTime && drill == cachedDrill && placePos.equals(cachedPlacePos) && facing == cachedFacing) {
-            return false;
-        }
-        return true;
+    /** 缓存是否仍有效（同一游戏刻、同钻头、同放置点、同朝向） */
+    private static boolean cacheValid(Level level, BaseDrillBlock drill, BlockPos placePos, Direction facing) {
+        return level.getGameTime() == lastCacheGameTime
+                && drill == cachedDrill
+                && placePos.equals(cachedPlacePos)
+                && facing == cachedFacing;
     }
 
-    /** Level 渲染缓存检测（与 GUI 缓存独立） */
-    private static boolean useLevelCache(Minecraft mc, BaseDrillBlock drill, BlockPos placePos, Direction facing) {
-        long now = mc.level != null ? mc.level.getGameTime() : -1;
-        if (now == lastLevelCacheGameTime && drill == cachedLevelDrill && placePos.equals(cachedLevelPlacePos) && facing == cachedLevelFacing) {
-            return false;
+    /** 重新扫描放置点信息并刷新缓存（含矿脉轮廓 shape，避免每帧重建） */
+    private static void refreshCache(Level level, BaseDrillBlock drill, BlockPos placePos, Direction facing) {
+        List<BlockPos> veinPositions = drill.getVeinPositionsInRange(level, placePos, facing);
+        boolean hasSpace = drill.hasSpaceForPlacement(level, placePos, facing);
+        List<ItemStack> veinProducts = (veinPositions.isEmpty() || !hasSpace)
+                ? List.of()
+                : collectVeinProducts(level, veinPositions);
+
+        VoxelShape outline = Shapes.empty();
+        for (BlockPos p : veinPositions) {
+            outline = Shapes.joinUnoptimized(outline, Shapes.create(new AABB(p)), BooleanOp.OR);
         }
-        return true;
+        cachedOutlineShape = outline.optimize();
+
+        lastCacheGameTime = level.getGameTime();
+        cachedDrill = drill;
+        cachedPlacePos = placePos;
+        cachedFacing = facing;
+        cachedVeinPositions = veinPositions;
+        cachedRangeBlocks = veinPositions.isEmpty() ? new BlockPos[0]
+                : drill.getMiningRangeBlocks(level, placePos, facing);
+        cachedVeinProducts = veinProducts;
+        cachedHasSpace = hasSpace;
     }
 
     private static final ThreadLocal<LongOpenHashSet> REUSABLE_SET_1 = ThreadLocal.withInitial(LongOpenHashSet::new);
@@ -147,22 +153,8 @@ public final class DrillPlacementOverlay {
         BlockPos placePos = getPlacementPos(level, blockHit);
         Direction facing = mc.player.getDirection().getOpposite();
 
-        if (useCache(mc, drill, placePos, facing)) {
-            boolean hasVein = drill.hasVeinsInRange(level, placePos, facing);
-            boolean hasSpace = drill.hasSpaceForPlacement(level, placePos, facing);
-            List<ItemStack> veinProducts = List.of();
-            if (hasVein && hasSpace) {
-                veinProducts = getVeinProductsInRange(level, drill, placePos, facing);
-            }
-            // 更新缓存
-            lastCacheGameTime = level.getGameTime();
-            cachedDrill = drill;
-            cachedPlacePos = placePos;
-            cachedFacing = facing;
-            cachedVeinPositions = hasVein ? drill.getVeinPositionsInRange(level, placePos, facing) : List.of();
-            cachedRangeBlocks = hasVein ? drill.getMiningRangeBlocks(level, placePos, facing) : new BlockPos[0];
-            cachedVeinProducts = veinProducts;
-            cachedHasSpace = hasSpace;
+        if (!cacheValid(level, drill, placePos, facing)) {
+            refreshCache(level, drill, placePos, facing);
         }
 
         renderHint(event.getGuiGraphics(), mc,
@@ -220,9 +212,8 @@ public final class DrillPlacementOverlay {
         }
     }
 
-    private static List<ItemStack> getVeinProductsInRange(Level level, BaseDrillBlock drill,
-                                                           BlockPos pos, Direction facing) {
-        List<BlockPos> veinPositions = drill.getVeinPositionsInRange(level, pos, facing);
+    /** 汇总范围内矿脉的去重产物（复用已缓存的矿脉位置，不再重复扫描） */
+    private static List<ItemStack> collectVeinProducts(Level level, List<BlockPos> veinPositions) {
         if (veinPositions.isEmpty()) return List.of();
 
         Set<String> seenTypes = new HashSet<>();
@@ -233,7 +224,7 @@ public final class DrillPlacementOverlay {
             if (!(be instanceof VeinBlockEntity veinBe)) continue;
 
             String oreType = veinBe.oreType();
-            if (!seenTypes.add(oreType)) continue; 
+            if (!seenTypes.add(oreType)) continue;
 
             String itemId = VeinTypeConfig.getOutputItemId(oreType);
             Item item = BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(itemId));
@@ -266,38 +257,30 @@ public final class DrillPlacementOverlay {
             BlockPos placePos = getPlacementPos(level, blockHit);
             Direction facing = player.getDirection().getOpposite();
 
-            if (useLevelCache(mc, heldDrill, placePos, facing)) {
-                List<BlockPos> veinPositions = heldDrill.getVeinPositionsInRange(level, placePos, facing);
-                boolean hasSpace = heldDrill.hasSpaceForPlacement(level, placePos, facing);
-                lastLevelCacheGameTime = level.getGameTime();
-                cachedLevelDrill = heldDrill;
-                cachedLevelPlacePos = placePos;
-                cachedLevelFacing = facing;
-                cachedLevelVeinPositions = veinPositions;
-                cachedLevelRangeBlocks = heldDrill.getMiningRangeBlocks(level, placePos, facing);
-                cachedLevelHasSpace = hasSpace;
+            if (!cacheValid(level, heldDrill, placePos, facing)) {
+                refreshCache(level, heldDrill, placePos, facing);
             }
 
-            if (!cachedLevelVeinPositions.isEmpty() && cachedLevelHasSpace) {
-                LongOpenHashSet rangeSet = toLongSet(REUSABLE_SET_1.get(), cachedLevelRangeBlocks);
-                LongOpenHashSet veinSet = toLongSet(REUSABLE_SET_2.get(), cachedLevelVeinPositions);
+            if (!cachedVeinPositions.isEmpty() && cachedHasSpace) {
+                LongOpenHashSet rangeSet = toLongSet(REUSABLE_SET_1.get(), cachedRangeBlocks);
+                LongOpenHashSet veinSet = toLongSet(REUSABLE_SET_2.get(), cachedVeinPositions);
 
                 poseStack.pushPose();
-                poseStack.translate(cachedLevelPlacePos.getX() - camPos.x, cachedLevelPlacePos.getY() - camPos.y, cachedLevelPlacePos.getZ() - camPos.z);
-                renderPositionsFaces(poseStack, bufferSource, rangeSet, cachedLevelPlacePos, RANGE_R, RANGE_G, RANGE_B, RANGE_FACE_ALPHA);
+                poseStack.translate(placePos.getX() - camPos.x, placePos.getY() - camPos.y, placePos.getZ() - camPos.z);
+                renderPositionsFaces(poseStack, bufferSource, rangeSet, placePos, RANGE_R, RANGE_G, RANGE_B, RANGE_FACE_ALPHA);
                 poseStack.popPose();
 
                 poseStack.pushPose();
-                poseStack.translate(cachedLevelPlacePos.getX() - camPos.x, cachedLevelPlacePos.getY() - camPos.y, cachedLevelPlacePos.getZ() - camPos.z);
-                renderPositionsFaces(poseStack, bufferSource, veinSet, cachedLevelPlacePos, VEIN_R, VEIN_G, VEIN_B, VEIN_FACE_ALPHA);
+                poseStack.translate(placePos.getX() - camPos.x, placePos.getY() - camPos.y, placePos.getZ() - camPos.z);
+                renderPositionsFaces(poseStack, bufferSource, veinSet, placePos, VEIN_R, VEIN_G, VEIN_B, VEIN_FACE_ALPHA);
 
-                renderClusterLinesAtOrigin(poseStack, bufferSource, cachedLevelVeinPositions, cachedLevelPlacePos, VEIN_R, VEIN_G, VEIN_B);
+                renderClusterLines(poseStack, bufferSource, cachedOutlineShape, placePos, VEIN_R, VEIN_G, VEIN_B);
                 poseStack.popPose();
 
                 poseStack.pushPose();
-                poseStack.translate(cachedLevelPlacePos.getX() - camPos.x, cachedLevelPlacePos.getY() - camPos.y, cachedLevelPlacePos.getZ() - camPos.z);
-                renderPreviewModel(poseStack, bufferSource, level, cachedLevelDrill, cachedLevelFacing,
-                        LevelRenderer.getLightColor(level, cachedLevelPlacePos.above()));
+                poseStack.translate(placePos.getX() - camPos.x, placePos.getY() - camPos.y, placePos.getZ() - camPos.z);
+                renderPreviewModel(poseStack, bufferSource, level, heldDrill, facing,
+                        LevelRenderer.getLightColor(level, placePos.above()));
                 poseStack.popPose();
             }
         }
@@ -358,23 +341,17 @@ public final class DrillPlacementOverlay {
         return reusable;
     }
 
-    private static void renderClusterLinesAtOrigin(PoseStack poseStack,
-                                                    MultiBufferSource.BufferSource bufferSource,
-                                                    Collection<BlockPos> cluster, BlockPos basePos,
-                                                    float r, float g, float b) {
-        VoxelShape combined = Shapes.empty();
-        for (BlockPos p : cluster) {
-            combined = Shapes.joinUnoptimized(combined, Shapes.create(new AABB(p)), BooleanOp.OR);
-        }
-        combined = combined.optimize();
-
+    private static void renderClusterLines(PoseStack poseStack,
+                                           MultiBufferSource.BufferSource bufferSource,
+                                           VoxelShape outline, BlockPos basePos,
+                                           float r, float g, float b) {
         VertexConsumer vc = bufferSource.getBuffer(RenderType.lines());
         Matrix4f m = poseStack.last().pose();
         double ox = -basePos.getX();
         double oy = -basePos.getY();
         double oz = -basePos.getZ();
 
-        combined.forAllEdges((x1, y1, z1, x2, y2, z2) -> {
+        outline.forAllEdges((x1, y1, z1, x2, y2, z2) -> {
             float nx = (float) (x2 - x1), ny = (float) (y2 - y1), nz = (float) (z2 - z1);
             float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
             if (len > 0) { nx /= len; ny /= len; nz /= len; }

@@ -105,7 +105,18 @@ public abstract class BaseDrillEntity extends BlockEntity implements MenuProvide
     protected void onOutputTick(Level level, BlockPos pos) {
     }
 
-    protected abstract int getPreviewItemIdValue();
+    /** 预览产物：取第一个目标的矿脉类型对应物品 ID，供 GUI 展示（原 Burner/Electric 完全相同的实现上提） */
+    protected int getPreviewItemIdValue() {
+        if (targetCount == 0 || level == null) return 0;
+        BlockEntity be = level.getBlockEntity(BlockPos.of(targets[0]));
+        if (be instanceof VeinBlockEntity v) {
+            String oid = VeinTypeConfig.getOutputItemId(v.oreType());
+            Item it = BuiltInRegistries.ITEM.get(ResourceLocation.tryParse(oid));
+            if (it != null && it != BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace("air")))
+                return Item.getId(it);
+        }
+        return 0;
+    }
 
     protected int getFuelProgressForContainer() { return 0; }
 
@@ -266,14 +277,18 @@ public abstract class BaseDrillEntity extends BlockEntity implements MenuProvide
 
     protected void validateTargets(Level level) {
         if (targetCount == 0) return;
+        compactTargets(level);
+    }
+
+    /**
+     * 就地剔除已耗尽或已失效的矿脉目标。
+     * 优先在首个目标所在区块内直接查表，跨区块目标先确认已加载再查询。
+     */
+    protected void compactTargets(Level level) {
+        if (targetCount == 0) return;
         BlockPos firstPos = BlockPos.of(targets[0]);
-        LevelChunk chunk = level.getChunkAt(firstPos);
-        if (chunk.getBlockEntities().isEmpty()) {
-            targetCount = 0;
-            targets = new long[0];
-            return;
-        }
         int cxStart = firstPos.getX() >> 4, czStart = firstPos.getZ() >> 4;
+        LevelChunk chunk = level.getChunkAt(firstPos);
         var chunkEntities = chunk.getBlockEntities();
         int writeIdx = 0;
         for (int readIdx = 0; readIdx < targetCount; readIdx++) {
@@ -300,32 +315,9 @@ public abstract class BaseDrillEntity extends BlockEntity implements MenuProvide
         if (progress >= maxProgress) {
             processMiningResult(level);
             progress = 0;
-            int writeIdx = 0;
-            if (targetCount > 0) {
-                BlockPos firstPos = BlockPos.of(targets[0]);
-                int cxStart = firstPos.getX() >> 4, czStart = firstPos.getZ() >> 4;
-                LevelChunk chunk = level.getChunkAt(firstPos);
-                var chunkEntities = chunk.getBlockEntities();
-                for (int readIdx = 0; readIdx < targetCount; readIdx++) {
-                    BlockPos p = BlockPos.of(targets[readIdx]);
-                    BlockEntity be;
-                    if ((p.getX() >> 4) == cxStart && (p.getZ() >> 4) == czStart) {
-                        be = chunkEntities.get(p);
-                    } else {
-                        if (!level.isLoaded(p)) continue;
-                        be = level.getBlockEntity(p);
-                    }
-                    if (be instanceof VeinBlockEntity vein && vein.remainingBlocks() > 0) {
-                        targets[writeIdx++] = targets[readIdx];
-                    }
-                }
-            }
-            if (writeIdx < targetCount) {
-                targetCount = writeIdx;
-                if (targetCount == 0) {
-                    targets = new long[0];
-                    workingSync = false;
-                }
+            compactTargets(level);
+            if (targetCount == 0) {
+                workingSync = false;
             }
             setChanged();
             syncBlock();
